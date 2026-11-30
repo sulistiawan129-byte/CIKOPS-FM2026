@@ -6,7 +6,7 @@
 import { MOCK_MODE } from "../brand";
 import { serialOf } from "./model";
 
-export interface ZoneDef { y: number; fontSize: number; color: string; bold: boolean; font: string; content: string; /** false = zona disembunyikan */ visible?: boolean }
+export interface ZoneDef { y: number; fontSize: number; color: string; bold: boolean; font: string; content: string; /** false = zona disembunyikan */ visible?: boolean; /** jarak antar huruf (em, mis. 0.06) */ tracking?: number }
 export interface LogoDef { id: string; name: string; src: string; visible: boolean; x: number; y: number; width: number; height: number }
 export interface CardDesign {
   cardW: number; cardH: number;
@@ -14,7 +14,7 @@ export interface CardDesign {
   bgImg: string | null;
   /** true = tutup garis hitam di tengah template bawaan (dipakai kartu Transporter) */
   hideDivider: boolean;
-  /** Versi tata letak desain. Transporter ≥ 2 = "PLANT CIKARANG" di bawah bar biru. Desain tersimpan yang lebih lama diganti bawaan baru. */
+  /** Versi tata letak desain. Transporter ≥ 3 = "PLANT CIKARANG" di bawah bar biru + jarak antar blok teks sama. Desain tersimpan yang lebih lama diganti bawaan baru. */
   rev?: number;
   zones: { line1: ZoneDef; line2: ZoneDef; idNum: ZoneDef; serial: ZoneDef; printDate: ZoneDef };
   logos: LogoDef[];
@@ -29,19 +29,21 @@ export interface CardContent { typeLabel: string; line2: string; idNum: string; 
 /** Template bawaan (hanya di deployment asli; demo memakai kartu polos buatan). */
 export const DEFAULT_BG_URL = MOCK_MODE ? "" : "/idcard/template-default.jpg";
 
-const Z = (y: number, fontSize: number, color: string, bold: boolean, content: string, visible = true): ZoneDef => ({ y, fontSize, color, bold, font: "Arial", content, visible });
+const Z = (y: number, fontSize: number, color: string, bold: boolean, content: string, visible = true, tracking = 0): ZoneDef => ({ y, fontSize, color, bold, font: "Arial", content, visible, tracking });
 
 /** Desain bawaan. general = sama dengan sistem ID Card lama; transporter = nomor besar di tengah, tanpa garis tengah. */
 export function getDefaultDesign(kind: DesignKind = "general"): CardDesign {
   if (kind === "transporter") {
     return {
-      cardW: 54, cardH: 85, bgImg: null, hideDivider: true, rev: 2,
+      cardW: 54, cardH: 85, bgImg: null, hideDivider: true, rev: 3,
       zones: {
-        line1: Z(25, 10.5, "#000000", true, "{typeLabel}"),
-        idNum: Z(44.5, 50, "#1f4a99", true, "{idNum}"),
-        // "PLANT CIKARANG" di strip putih di bawah bar biru "PT Frisian Flag Indonesia" (bagian dari template)
-        line2: Z(95.6, 5.6, "#000000", true, "PLANT {line2}"),
-        serial: Z(61, 4.5, "#444444", false, "Seri: {serial} · Cetak: {printDate}"),
+        // Ritme vertikal (template 54×85 mm): logo berakhir ±15%, siluet pabrik mulai ±70% → ruang teks 15–70%.
+        // Jarak antar blok dibuat sama (±6%): logo → judul → nomor → seri → pabrik.
+        line1: Z(24, 10.5, "#000000", true, "{typeLabel}", true, 0.05),
+        idNum: Z(43.8, 50, "#1f4a99", true, "{idNum}"),
+        serial: Z(62.4, 4.5, "#444444", false, "Seri: {serial} · Cetak: {printDate}", true, 0.01),
+        // "PLANT CIKARANG" di tengah strip putih (93,7–99%) di bawah bar biru "PT Frisian Flag Indonesia" (bagian dari template)
+        line2: Z(96.3, 5, "#000000", true, "PLANT {line2}", true, 0.08),
         printDate: Z(68, 4.4, "#444444", false, "Dicetak: {printDate}", false),
       },
       logos: [],
@@ -65,7 +67,7 @@ export function normalizeDesign(raw: unknown, kind: DesignKind = "general"): Car
   const d = getDefaultDesign(kind);
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<CardDesign>;
   // desain Transporter tersimpan dari tata letak lama (tanpa rev ≥ 2) → pakai tata letak baru
-  if (kind === "transporter" && !(Number(r.rev) >= 2)) return d;
+  if (kind === "transporter" && !(Number(r.rev) >= 3)) return d;
   const zone = (k: ZoneKey): ZoneDef => ({ ...d.zones[k], ...((r.zones && r.zones[k]) || {}) });
   return {
     cardW: Number(r.cardW) > 0 ? Number(r.cardW) : d.cardW,
@@ -135,10 +137,13 @@ export function renderCard(ctx: CanvasRenderingContext2D, x: number, y: number, 
     const setFont = () => { ctx.font = `${z.bold ? "bold " : ""}${fs}px ${z.font || "Arial"}, sans-serif`; };
     setFont();
     // teks terlalu lebar → kecilkan supaya muat (maks. 88% lebar kartu), bukan dipepatkan
+    const track = () => { const t = (z.tracking ?? 0) * fs; try { (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${t}px`; } catch { /* peramban lama */ } return t; };
+    let sp = track();
     const maxW = w * 0.88, tw = ctx.measureText(text).width;
-    if (tw > maxW) { fs = Math.max(6, Math.floor(fs * (maxW / tw))); setFont(); }
+    if (tw > maxW) { fs = Math.max(6, Math.floor(fs * (maxW / tw))); setFont(); sp = track(); }
     ctx.fillStyle = z.color || "#000000";
-    ctx.fillText(text, x + w * 0.5, y + h * (z.y / 100));
+    ctx.fillText(text, x + w * 0.5 + sp / 2, y + h * (z.y / 100));   // + sp/2: jarak huruf menambah ruang di ujung kanan, geser agar tetap di tengah
+    try { (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "0px"; } catch { /* abaikan */ }
   });
   for (const logo of des.logos) {
     if (!logo.src || !logo.visible) continue;
