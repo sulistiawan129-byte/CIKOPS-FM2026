@@ -67,6 +67,9 @@ export async function createRequest(i: RequestInput): Promise<string> {
   const { data, error } = await supabase.rpc("idcard_create_request", {
     p_tanggal: i.tanggal || null, p_perusahaan: i.perusahaan, p_pic: i.pic, p_phone: i.phone, p_tipe: i.tipe, p_lokasi: i.lokasi, p_jumlah: i.jumlah, p_catatan: i.catatan,
   });
+  if (error && i.tipe === "R" && /jenis kartu tidak valid/i.test(error.message)) {
+    throw new Error(L("Jenis Transporter belum aktif di database — jalankan supabase/12_idcard_transporter.sql di Supabase SQL Editor (sesudah 11_idcard.sql), lalu coba lagi.", "The Transporter type is not enabled in the database yet — run supabase/12_idcard_transporter.sql in the Supabase SQL Editor (after 11_idcard.sql), then try again."));
+  }
   if (error) throw wrap(error);
   return String(data);
 }
@@ -132,6 +135,9 @@ export async function createHandover(i: HandoverInput): Promise<string> {
     p_tanggal: i.tanggal || null, p_perusahaan: i.perusahaan, p_pic: i.pic, p_phone: i.phone, p_jabatan: i.jabatan, p_tipe: i.tipe, p_card_from: i.cardFrom, p_card_to: i.cardTo,
     p_jumlah: i.jumlah, p_catatan: i.catatan, p_request_id: i.requestId, p_skip_validation: i.skipValidation,
   });
+  if (error && i.tipe === "R" && /jenis kartu tidak valid/i.test(error.message)) {
+    throw new Error(L("Jenis Transporter belum aktif di database — jalankan supabase/12_idcard_transporter.sql di Supabase SQL Editor, lalu coba lagi.", "The Transporter type is not enabled in the database yet — run supabase/12_idcard_transporter.sql in the Supabase SQL Editor, then try again."));
+  }
   if (error) throw wrap(error);
   return String(data);
 }
