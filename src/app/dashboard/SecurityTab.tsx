@@ -260,7 +260,7 @@ export default function SecurityTab({ myProfile }: { myProfile: MyProfile | null
           </span>
         </div>
         <div className={s.sdBtns}>
-          {!sdOn && <button type="button" className={s.ghostBtn} onClick={() => setImportOpen(true)}>{L("Impor dari PDF", "Import from PDF")}</button>}
+          <button type="button" className={s.ghostBtn} onClick={() => setImportOpen(true)}>{L("Impor dari PDF", "Import from PDF")}</button>
           <button type="button" className={s.ghostBtn} onClick={() => setReloadN((n) => n + 1)}>Sinkron ulang</button>
           <a className={s.ghostBtn} href={SECDESK_URL} target="_blank" rel="noreferrer">{L("Buka Security Desk ↗", "Open Security Desk ↗")}</a>
         </div>
@@ -532,6 +532,7 @@ export default function SecurityTab({ myProfile }: { myProfile: MyProfile | null
       {importOpen && (
         <SecurityPdfImport
           monthKey={monthKey}
+          sdOn={sdOn}
           hasData={!!data && (done.kendaraan || done.transporter || done.kejadian || done.visit || done.patroli)}
           onClose={() => setImportOpen(false)}
           onSwitchMonth={changeMonth}
