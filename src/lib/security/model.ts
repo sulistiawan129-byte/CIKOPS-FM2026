@@ -79,7 +79,10 @@ export interface SecData {
   status?: "draft" | "ready";
   /** Ada = angka bulan ini dibaca otomatis dari Security Desk (lihat secdesk.ts). */
   sd?: { at: string };
+  /** Pembagian minggu. Kosong = Senin–Minggu (bawaan). "sun" = Minggu–Sabtu, seperti laporan bulanan G4S (hasil impor PDF). */
+  wk?: WeekLayout;
 }
+export type WeekLayout = "sun";
 
 export interface Week { from: string; to: string; label: string; wdDays: number; weDays: number }
 
@@ -103,15 +106,16 @@ export function monthKeysBetween(fromKey: string, toKey: string): string[] {
   return out;
 }
 
-/** Minggu kalender Senin–Minggu, dipotong batas bulan (mis. Sep 2026: 1–6, 7–13, 14–20, 21–27, 28–30). */
-export function weeksOfMonth(key: string): Week[] {
+/** Minggu kalender dipotong batas bulan. Bawaan Senin–Minggu (mis. Sep 2026: 1–6, 7–13, 14–20, 21–27, 28–30);
+ *  layout "sun" = Minggu–Sabtu (mis. Nov 2026: 1–7, 8–14, 15–21, 22–28, 29–30) seperti laporan bulanan G4S. */
+export function weeksOfMonth(key: string, layout?: WeekLayout): Week[] {
   const [y, m] = key.split("-").map(Number);
   const last = new Date(y, m, 0).getDate();
   const out: Week[] = [];
   let d = 1;
   while (d <= last) {
     const start = new Date(y, m - 1, d);
-    const dow = (start.getDay() + 6) % 7; // 0 = Senin
+    const dow = layout === "sun" ? start.getDay() : (start.getDay() + 6) % 7; // 0 = awal minggu
     const endDay = Math.min(last, d + (6 - dow));
     let wd = 0, we = 0;
     for (let i = d; i <= endDay; i++) { const g = new Date(y, m - 1, i).getDay(); if (g === 0 || g === 6) we++; else wd++; }
@@ -122,8 +126,8 @@ export function weeksOfMonth(key: string): Week[] {
 }
 
 const zeros = (n: number) => Array.from({ length: n }, () => 0);
-export function emptyData(key: string): SecData {
-  const n = weeksOfMonth(key).length;
+export function emptyData(key: string, layout?: WeekLayout): SecData {
+  const n = weeksOfMonth(key, layout).length;
   return {
     veh: { kary: { wd: zeros(n), we: zeros(n) }, tamu: { wd: zeros(n), we: zeros(n) }, kontr: { wd: zeros(n), we: zeros(n) }, motor: { wd: zeros(n), we: zeros(n) } },
     vis: { wd: zeros(n), we: zeros(n) },
@@ -142,7 +146,8 @@ export function emptyData(key: string): SecData {
 export function normalizeData(key: string, raw: SecData | null | undefined): SecData {
   const base = emptyData(key);
   const d: SecData = JSON.parse(JSON.stringify(raw || {}));
-  const n = weeksOfMonth(key).length;
+  if (d.wk !== "sun") delete d.wk;
+  const n = weeksOfMonth(key, d.wk).length;
   const fixPair = (p?: WeekPair): WeekPair => ({ wd: zeros(n).map((_, i) => num(p?.wd?.[i])), we: zeros(n).map((_, i) => num(p?.we?.[i])) });
   return {
     ...d,

@@ -91,7 +91,7 @@ export function computeSecurity(p: SecurityInput): ModuleReport[] {
   }
 
   const last = normalizeData(lastKey, p.rows[lastKey]);
-  const weeks = weeksOfMonth(lastKey);
+  const weeks = weeksOfMonth(lastKey, last.wk);
   const wdDays = weeks.reduce((a, w) => a + w.wdDays, 0), weDays = weeks.reduce((a, w) => a + w.weDays, 0);
   const lastName = monthName(lastKey);
   const multiMonth = keys.length > 1;
