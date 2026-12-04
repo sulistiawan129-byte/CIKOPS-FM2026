@@ -11,8 +11,10 @@ import m from "./securityImport.module.css";
 
 const monthLabel = (key: string) => { const [y, mo] = key.split("-").map(Number); return `${new Date(2000, mo - 1, 1).toLocaleDateString(loc(), { month: "long" })} ${y}`; };
 
-export default function SecurityPdfImport({ monthKey, hasData, onClose, onSwitchMonth, onApply }: {
+export default function SecurityPdfImport({ monthKey, sdOn, hasData, onClose, onSwitchMonth, onApply }: {
   monthKey: string;
+  /** Bulan yang dibuka sudah tersinkron dari Security Desk (angka Security Desk yang dipakai, impor tidak berefek). */
+  sdOn: boolean;
   /** Bulan yang sedang dibuka sudah punya isian. */
   hasData: boolean;
   onClose: () => void;
@@ -59,6 +61,11 @@ export default function SecurityPdfImport({ monthKey, hasData, onClose, onSwitch
           <button type="button" className={m.x} onClick={onClose} aria-label={L("Tutup", "Close")}>✕</button>
         </header>
 
+        {sdOn && (
+          <div className={`${m.note} ${m.warn}`} role="status">
+            {L(`${monthLabel(monthKey)} sudah tersinkron dari Security Desk, jadi angka Security Desk yang dipakai dan impor PDF tidak akan terlihat. Buka bulan lain yang belum diisi di Security Desk untuk memakai impor.`, `${monthLabel(monthKey)} is already synced from Security Desk, so Security Desk figures are used and a PDF import would not show. Open another month that Security Desk has not filled to use the import.`)}
+          </div>
+        )}
         {err && <div className={`${m.note} ${m.err}`} role="alert">{err}</div>}
 
         <label className={m.drop}>
@@ -98,7 +105,7 @@ export default function SecurityPdfImport({ monthKey, hasData, onClose, onSwitch
               </span>
               {wrongMonth && res.monthKey && <button type="button" className={m.ghost} onClick={() => { onSwitchMonth(res.monthKey!); onClose(); }}>{L(`Buka ${monthLabel(res.monthKey)}`, `Open ${monthLabel(res.monthKey)}`)}</button>}
               <button type="button" className={m.ghost} onClick={onClose}>{L("Batal", "Cancel")}</button>
-              <button type="button" className={m.primary} disabled={wrongMonth || !chosen.length || !res.monthKey} onClick={apply}>{L(`Terapkan ${chosen.length} bagian ke form`, `Apply ${chosen.length} part(s) to the form`)}</button>
+              <button type="button" className={m.primary} disabled={sdOn || wrongMonth || !chosen.length || !res.monthKey} onClick={apply}>{L(`Terapkan ${chosen.length} bagian ke form`, `Apply ${chosen.length} part(s) to the form`)}</button>
             </div>
           </>
         )}
