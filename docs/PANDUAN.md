@@ -261,6 +261,29 @@ Tombol **Buka Security Desk ↗** membuka aplikasi untuk mengubah data.
 
 ---
 
+## Security — impor dari PDF Monthly Report G4S
+
+Untuk bulan yang **belum ada di Security Desk**, angka Laporan Security bisa diisi dari PDF *Monthly Report Security* yang dikirim G4S, tanpa mengetik ulang.
+
+1. Fasilitas → **Security** → **Laporan Security**, tombol **Impor dari PDF** (di kotak Security Desk; tidak muncul bila bulan itu sudah tersinkron dari Security Desk).
+2. Pilih PDF-nya. PDF dibaca **di peramban** (tidak diunggah ke server mana pun). Hanya PDF asli dari PowerPoint/Word, bukan hasil scan/foto.
+3. Muncul **pratinjau**: bulan laporan, peringatan, dan tiap bagian yang terbaca. Centang bagian yang mau dipakai, lalu **Terapkan**. Bulan di PDF harus sama dengan bulan yang dibuka (ada tombol untuk pindah).
+4. Angka masuk ke form tetapi **belum tersimpan** — periksa dulu, lalu tekan **Simpan**.
+
+| Dibaca dari PDF | Masuk ke tab |
+|---|---|
+| Mobil karyawan / tamu / kontraktor / motor (per minggu, hari kerja & akhir pekan) | Kendaraan All |
+| Visitor per minggu, kunjungan team support | Visit |
+| Transporter timbang per minggu + non-timbang, Biomas (sekam, abu, per minggu) | Transporter |
+| Jumlah kejadian per jenis, selisih timbang, daftar Issue Area (+ Achievement) | Kejadian |
+| Target & aktual patroli/checkpoint, catatan | Patroli |
+
+**Tidak diimpor:** pelanggaran transporter (tetap dari G-C), manning/cuti/sakit, KPI, foto, dan riwayat 12 bulan.
+
+**Pembagian minggu.** Laporan G4S menghitung minggu **Minggu–Sabtu** (Nov 2026: 1–7, 8–14, 15–21, 22–28, 29–30), sedangkan bawaan CIKOPS Senin–Minggu. Saat impor, bulan itu otomatis memakai pembagian G4S supaya angka per minggunya persis sama dengan PDF; total bulanan tidak terpengaruh.
+
+**Pengecekan otomatis.** Jumlah per minggu dibandingkan dengan batang bulan terakhir di grafik tahunan PDF; kalau beda, muncul peringatan. Kategori tiap Issue Area ditebak dari isi teksnya dan bisa diubah di tab Kejadian sebelum Simpan.
+
 ## Security — sinkron G-C (pelanggaran transporter)
 
 Panduan ini menyambungkan **pelanggaran transporter** dari aplikasi G-C (Kepatuhan Transporter / Security Desk) ke CIKOPS, supaya:

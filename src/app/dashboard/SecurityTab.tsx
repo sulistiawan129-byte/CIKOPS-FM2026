@@ -21,6 +21,7 @@ import {
 } from "@/lib/security/api";
 import { SECDESK_URL, type SdReport } from "@/lib/security/secdesk";
 import { GatePanel, PersonelView } from "./SecDeskViews";
+import SecurityPdfImport from "./SecurityPdfImport";
 import { CrudList, SettingsPage } from "@/components/settings/Settings";
 import s from "./security.module.css";
 import { plantFull } from "@/lib/brand";
@@ -87,8 +88,9 @@ export default function SecurityTab({ myProfile }: { myProfile: MyProfile | null
   const [gcLoading, setGcLoading] = useState(false);
   const [sd, setSd] = useState<SdResult | null>(null);
   const [reloadN, setReloadN] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
 
-  const weeks = useMemo(() => weeksOfMonth(monthKey), [monthKey]);
+  const weeks = useMemo(() => weeksOfMonth(monthKey, data?.wk), [monthKey, data?.wk]);
   const wdDays = weeks.reduce((a, w) => a + w.wdDays, 0), weDays = weeks.reduce((a, w) => a + w.weDays, 0);
   const [yy, mm] = monthKey.split("-").map(Number);
   const deadline = useMemo(() => { const n = addMonthsKey(monthKey, 1); const [y, m] = n.split("-").map(Number); return { input: `1 ${mname(m, "short")} ${y}`, report: `3 ${mname(m, "short")} ${y}` }; }, [monthKey]);
@@ -258,6 +260,7 @@ export default function SecurityTab({ myProfile }: { myProfile: MyProfile | null
           </span>
         </div>
         <div className={s.sdBtns}>
+          {!sdOn && <button type="button" className={s.ghostBtn} onClick={() => setImportOpen(true)}>{L("Impor dari PDF", "Import from PDF")}</button>}
           <button type="button" className={s.ghostBtn} onClick={() => setReloadN((n) => n + 1)}>Sinkron ulang</button>
           <a className={s.ghostBtn} href={SECDESK_URL} target="_blank" rel="noreferrer">{L("Buka Security Desk ↗", "Open Security Desk ↗")}</a>
         </div>
@@ -303,7 +306,7 @@ export default function SecurityTab({ myProfile }: { myProfile: MyProfile | null
         <section className={s.stack}>
           <div className={s.panel}>
             <div className={s.panelHead}>
-              <div><h2>{L("Laporan Kendaraan All", "All Vehicles Report")}</h2><p>{L("Jumlah kendaraan masuk per minggu, dipisah hari kerja (HK) dan akhir pekan. Minggu mengikuti kalender Senin–Minggu.", "Vehicles entering per week, split into workdays (WD) and weekends. Weeks follow the Monday–Sunday calendar.")}</p></div>
+              <div><h2>{L("Laporan Kendaraan All", "All Vehicles Report")}</h2><p>{L("Jumlah kendaraan masuk per minggu, dipisah hari kerja (HK) dan akhir pekan. " + (data.wk === "sun" ? "Minggu mengikuti laporan G4S (Minggu–Sabtu)." : "Minggu mengikuti kalender Senin–Minggu."), "Vehicles entering per week, split into workdays (WD) and weekends. " + (data.wk === "sun" ? "Weeks follow the G4S report (Sunday–Saturday)." : "Weeks follow the Monday–Sunday calendar."))}</p></div>
             </div>
             <div className={s.tableBox}>
               <table className={s.table}>
@@ -525,6 +528,15 @@ export default function SecurityTab({ myProfile }: { myProfile: MyProfile | null
             <button type="button" className={s.primary} disabled={saving || !dirty} onClick={() => save()}>{saving ? L("Menyimpan…", "Saving…") : L("Simpan", "Save")}</button>
           </div>
         </div>
+      )}
+      {importOpen && (
+        <SecurityPdfImport
+          monthKey={monthKey}
+          hasData={!!data && (done.kendaraan || done.transporter || done.kejadian || done.visit || done.patroli)}
+          onClose={() => setImportOpen(false)}
+          onSwitchMonth={changeMonth}
+          onApply={(fn) => { upd((d) => { fn(d); Object.assign(d, normalizeData(monthKey, d)); }); setMsg({ t: "ok", text: L("Data dari PDF sudah dimasukkan ke form — periksa lalu tekan Simpan.", "Data from the PDF has been placed in the form — review it, then press Save.") }); }}
+        />
       )}
     </div>
   );
