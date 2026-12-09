@@ -173,6 +173,10 @@ select.input { cursor: pointer; }
 .bk b { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bk small { color: var(--t2); }
 .bkSeries { border-style: dashed; border-left-style: solid; }
+.bkPublic { border-left-color: var(--orange, #f28c1e); }
+.bkFresh { animation: bkFresh 1.2s ease-out 3; }
+@keyframes bkFresh { 0%, 100% { box-shadow: var(--shadow-sm); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--orange, #f28c1e) 55%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .bkFresh { animation: none; outline: 2px solid var(--orange, #f28c1e); } }
 .bkDraft { background: color-mix(in srgb, var(--brand) 16%, var(--surface)); border-color: var(--brand); border-left-color: var(--brand); pointer-events: none; }
 .bkClash { background: var(--red-soft); border-color: var(--red); border-left-color: var(--red); pointer-events: none; }
 .nowLine { position: absolute; left: 0; right: 0; z-index: 2; border-top: 2px solid var(--red); pointer-events: none; }

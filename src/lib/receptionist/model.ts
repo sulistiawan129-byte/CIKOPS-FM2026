@@ -99,6 +99,8 @@ export interface RoomBooking {
   id: string; room: string; date: string; start: string; end: string; title: string; pic: string;
   department: string; attendees: number | null; notes: string; seriesId: string | null; createdBy: string; createdAt: string;
   receiptNo: string; shareToken: string; picEmail: string;
+  /** "publik" = dibuat lewat form QR (SQL 17) */
+  source?: "staff" | "publik";
 }
 
 /** Tamu yang datang (buku tamu harian, SQL 055). */

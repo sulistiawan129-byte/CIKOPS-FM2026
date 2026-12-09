@@ -598,6 +598,75 @@ const RECEPTIONIST: Record<string, RpcHandler> = {
     rcpRememberContact(ctx, a.p_pic, a.p_email, a.p_department);
     return { created: toInsert.length, skipped, series_id: series, first_id: first };
   },
+  /* ── Booking Induction Room dari form publik (SQL 17) — tanpa login ── */
+  rcp_public_room_info(_a, ctx) {
+    const st = rcpSettings(ctx);
+    const w = nowWibParts();
+    return { room: s(st.room_name) || "Induction Room", open: hm(st.open_time) || "06:00", close: hm(st.close_time) || "22:00", slot: num(st.slot_minutes, 30),
+      today: w.slice(0, 10), now: w.slice(11, 16), enabled: st.public_booking !== false, max_days: 60, max_minutes: 480 };
+  },
+  rcp_public_room_slots(a, ctx) {
+    const today = todayWib();
+    const from = s(a.p_from) > today ? s(a.p_from) : today;
+    const to0 = s(a.p_to) || from;
+    const to = to0 < addDays(from, 31) ? to0 : addDays(from, 31);
+    return table(ctx.db, "rcp_room_bookings").filter((b) => s(b.booking_date) >= from && s(b.booking_date) <= to)
+      .map((b) => ({ date: s(b.booking_date), start: hm(b.start_time), end: hm(b.end_time) }))
+      .sort((x, y) => x.date.localeCompare(y.date) || x.start.localeCompare(y.start));
+  },
+  rcp_public_room_book(a, ctx) {
+    const st = rcpSettings(ctx);
+    if (st.public_booking === false) fail("Booking lewat form ini sedang ditutup. Silakan hubungi Receptionist.");
+    const clean = (v: unknown) => s(v).replace(/\s+/g, " ");
+    const date = s(a.p_date), start = hm(a.p_start), end = hm(a.p_end);
+    const title = clean(a.p_title), pic = clean(a.p_pic), dept = clean(a.p_department), email = s(a.p_email).toLowerCase();
+    const phone = s(a.p_phone).replace(/[^0-9+ -]/g, ""), notes = clean(a.p_notes);
+    const w = nowWibParts(), today = w.slice(0, 10);
+    if (!date || !start || !end) fail("Pilih tanggal dan jam booking.");
+    if (date < today) fail("Tanggal sudah lewat.");
+    if (date > addDays(today, 60)) fail("Booking hanya bisa untuk 60 hari ke depan.");
+    if (end <= start) fail("Jam selesai harus setelah jam mulai.");
+    if (date === today && end <= w.slice(11, 16)) fail("Jam itu sudah lewat. Pilih jam berikutnya.");
+    const mins = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+    if (mins(end) - mins(start) > 480) fail("Satu booking maksimal 8 jam. Untuk lebih lama, hubungi Receptionist.");
+    if (title.length < 2 || title.length > 120) fail("Keperluan harus diisi (2–120 huruf).");
+    if (pic.length < 2 || pic.length > 80) fail("Nama PIC harus diisi (2–80 huruf).");
+    if (dept.length < 1 || dept.length > 80) fail("Departemen / perusahaan harus diisi.");
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail("Format email tidak valid.");
+    if (notes.length > 200) fail("Catatan maksimal 200 huruf.");
+    const att = a.p_attendees == null || a.p_attendees === "" ? null : num(a.p_attendees);
+    if (att !== null && (att < 1 || att > 500)) fail("Jumlah peserta tidak valid.");
+    const room = s(st.room_name) || "Induction Room";
+    const open = hm(st.open_time) || "06:00", close = hm(st.close_time) || "22:00";
+    if (start < open || end > close) fail(`Di luar jam operasional (${open} – ${close}).`);
+    const bookings = table(ctx.db, "rcp_room_bookings");
+    if (bookings.filter((b) => b.source === "publik" && s(b.pic_name).toLowerCase() === pic.toLowerCase() && s(b.booking_date) >= today).length >= 5)
+      fail("Anda sudah punya 5 booking aktif lewat form. Batalkan salah satu atau hubungi Receptionist.");
+    if (bookings.some((b) => b.room === room && b.booking_date === date && hm(b.start_time) < end && start < hm(b.end_time)))
+      fail("Jam itu baru saja dibooking orang lain. Pilih jam yang masih kosong.");
+    const row: Row = {
+      id: uuid(), room, booking_date: date, start_time: `${start}:00`, end_time: `${end}:00`, title, pic_name: pic, pic_email: email, department: dept, attendees: att,
+      notes: [phone ? `HP: ${phone}` : "", notes].filter(Boolean).join(" · "), series_id: null, created_by: "Form publik", created_at: nowIso(),
+      share_token: rcpToken(), receipt_no: rcpNextNo(ctx, "BK"), source: "publik",
+    };
+    bookings.push(row);
+    table(ctx.db, "agenda_events").push({
+      id: uuid(), title: row.title, location: row.room, event_date: date, event_time: start, end_time: end, color: "green", kategori: "pelatihan",
+      notes: agendaNotes(row), pic: row.pic_name, created_by: row.created_by, rcp_booking_id: row.id, task_id: null, created_at: nowIso(), updated_at: null,
+    });
+    return { id: row.id, receipt_no: row.receipt_no, token: row.share_token, room, date, start, end };
+  },
+  rcp_public_room_cancel(a, ctx) {
+    const tk = s(a.p_token);
+    if (tk.length < 16) return false;
+    const w = nowWibParts();
+    const bookings = table(ctx.db, "rcp_room_bookings");
+    const b = bookings.find((x) => x.share_token === tk && x.source === "publik" && (s(x.booking_date) > w.slice(0, 10) || (s(x.booking_date) === w.slice(0, 10) && hm(x.start_time) > w.slice(11, 16))));
+    if (!b) return false;
+    setRows(ctx.db, "rcp_room_bookings", bookings.filter((x) => x !== b));
+    setRows(ctx.db, "agenda_events", table(ctx.db, "agenda_events").filter((x) => x.rcp_booking_id !== b.id));
+    return true;
+  },
   rcp_receipt(a, ctx) {
     const tk = s(a.p_token);
     if (tk.length < 16) return null;

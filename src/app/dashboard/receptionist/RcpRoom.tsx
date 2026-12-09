@@ -3,15 +3,16 @@
 /* Induction Room — grid ketersediaan mingguan, booking (boleh lebih dari 1 jam), booking berulang,
    penolakan jadwal bentrok (dicek di layar & ditegakkan database), sinkron otomatis ke Kalender & Agenda. */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ModalPortal } from "@/components/ModalPortal";
-import { bookRoom, deleteBooking, emailBooking, getBookingSeries, getBookings, updateBooking } from "@/lib/receptionist/api";
+import { bookRoom, deleteBooking, emailBooking, getBookingSeries, getBookings, subscribeRoomBookings, updateBooking } from "@/lib/receptionist/api";
 import {
   addDays, fmtDate, fromMin, overlaps, parseISO, repeatDates, toMin, todayISO, weekStart,
   receiptFromBooking, type RcpSettings, type RepeatMode, type RoomBooking,
 } from "@/lib/receptionist/model";
 import { ExportButtons, NameInput, col, lookupPerson, type Directory } from "./shared";
 import { ProofModal } from "./ProofCard";
+import RoomQr from "./RoomQr";
 import r from "./receptionist.module.css";
 
 import { L } from "@/lib/i18n";
@@ -27,6 +28,8 @@ export default function RcpRoom({ settings, dir, onChanged }: { settings: RcpSet
   const [draft, setDraft] = useState<Draft | null>(null);
   const [proof, setProof] = useState<{ b: RoomBooking; series: RoomBooking[]; note?: string } | null>(null);
   const [now, setNow] = useState(new Date());
+  const [qr, setQr] = useState(false);
+  const [fresh, setFresh] = useState<string | null>(null);
   async function openProof(b: RoomBooking, series?: RoomBooking[], note?: string) {
     let ss = series ?? [];
     if (!series && b.seriesId) { try { ss = await getBookingSeries(b.seriesId); } catch { ss = []; } }
@@ -38,6 +41,21 @@ export default function RcpRoom({ settings, dir, onChanged }: { settings: RcpSet
     try { setRows(await getBookings(week, addDays(week, 6))); setErr(""); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }, [week]);
   useEffect(() => { load(); }, [load]);
+  // Realtime: booking baru (mis. dari form publik QR), perubahan, atau pembatalan muncul seketika tanpa muat ulang.
+  const knownIds = useRef<Set<string> | null>(null);
+  useEffect(() => { knownIds.current = null; }, [week]);
+  const changedRef = useRef(onChanged);
+  useEffect(() => { changedRef.current = onChanged; });
+  useEffect(() => subscribeRoomBookings(() => { void load(); changedRef.current(); }), [load]);
+  // tandai booking dari form publik yang baru masuk (sorot sebentar)
+  useEffect(() => {
+    const cur = new Set(rows.map((b) => b.id));
+    if (knownIds.current) {
+      const added = rows.find((b) => !knownIds.current!.has(b.id) && b.source === "publik");
+      if (added) { setFresh(added.id); const t = setTimeout(() => setFresh((f) => (f === added.id ? null : f)), 6000); return () => clearTimeout(t); }
+    }
+    knownIds.current = cur;
+  }, [rows]);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(t); }, []);
 
   const open = toMin(settings.openTime), close = toMin(settings.closeTime), step = settings.slotMinutes;
@@ -86,12 +104,14 @@ export default function RcpRoom({ settings, dir, onChanged }: { settings: RcpSet
             col<RoomBooking>("jam", L("Jam", "Time"), (b) => `${b.start}–${b.end}`), col<RoomBooking>("judul", L("Keperluan", "Purpose"), (b) => b.title),
             col<RoomBooking>("pic", "PIC", (b) => b.pic), col<RoomBooking>("dept", L("Departemen", "Department"), (b) => b.department),
             col<RoomBooking>("org", L("Peserta", "Attendees"), (b) => b.attendees ?? "", "right"), col<RoomBooking>("ket", L("Catatan", "Notes"), (b) => b.notes)]} />
+          <button type="button" className={r.ghost} onClick={() => setQr(true)}>🔗 {L("Link & QR form", "Form link & QR")}</button>
           <button type="button" className={`${r.btn} ${r.btnSm}`} onClick={quickNew}>+ Booking</button>
         </span>
       </div>
       <div className={r.legend}>
         <span><i style={{ background: "var(--green)" }} />Terbooking</span>
         <span><i style={{ border: "1px dashed var(--green)" }} />Booking berulang</span>
+        <span><i style={{ background: "var(--green)", boxShadow: "inset 3px 0 0 var(--orange, #f28c1e)" }} />📲 {L("Dari form QR", "From QR form")}</span>
         <span><i style={{ background: "var(--red)" }} />{L("Garis = sekarang", "Line = now")}</span>
         <span className={r.mute}>{L(`Jam operasional ${settings.openTime}–${settings.closeTime} · slot ${step} menit · klik slot kosong untuk booking`, `Operating hours ${settings.openTime}–${settings.closeTime} · ${step}-minute slots · click an empty slot to book`)}</span>
       </div>
@@ -115,10 +135,10 @@ export default function RcpRoom({ settings, dir, onChanged }: { settings: RcpSet
                   onClick={() => { if (!past(m) && !dayRows.some((b) => overlaps(b.start, b.end, fromMin(m), fromMin(m + step)))) newAt(d, m); }} />
               ))}
               {dayRows.map((b) => (
-                <button key={b.id} type="button" className={`${r.bk} ${b.seriesId ? r.bkSeries : ""}`}
+                <button key={b.id} type="button" className={`${r.bk} ${b.seriesId ? r.bkSeries : ""} ${b.source === "publik" ? r.bkPublic : ""} ${fresh === b.id ? r.bkFresh : ""}`}
                   style={{ top: pxOf(toMin(b.start)), height: Math.max(SLOT_PX - 2, pxOf(toMin(b.end)) - pxOf(toMin(b.start)) - 2) }}
                   onClick={() => edit(b)} title={`${b.start}–${b.end} ${b.title}${b.pic ? ` · ${b.pic}` : ""}`}>
-                  <b>{b.title}</b><small>{b.start}–{b.end}{b.pic ? ` · ${b.pic}` : ""}</small>
+                  <b>{b.source === "publik" ? "📲 " : ""}{b.title}</b><small>{b.start}–{b.end}{b.pic ? ` · ${b.pic}` : ""}</small>
                 </button>
               ))}
               {draft && draftDates.includes(d) && (
@@ -133,6 +153,7 @@ export default function RcpRoom({ settings, dir, onChanged }: { settings: RcpSet
         })}
       </div>
 
+      {qr && <RoomQr roomName={settings.roomName} onClose={() => setQr(false)} />}
       {draft && <BookingModal draft={draft} setDraft={setDraft} settings={settings} dir={dir} weekRows={rows}
         onProof={(b) => { setDraft(null); openProof(b); }}
         onDone={async (created) => { setDraft(null); await load(); onChanged(); if (created?.first) openProof(created.first, created.series); }} />}
