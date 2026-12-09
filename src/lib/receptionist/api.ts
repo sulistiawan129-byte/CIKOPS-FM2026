@@ -248,12 +248,12 @@ export async function deleteParcel(id: string): Promise<void> {
 interface BookingRow {
   id: string; room: string; booking_date: string; start_time: string; end_time: string; title: string; pic_name: string; department: string;
   attendees: number | null; notes: string; series_id: string | null; created_by: string; created_at: string;
-  receipt_no: string | null; share_token: string | null; pic_email: string | null;
+  receipt_no: string | null; share_token: string | null; pic_email: string | null; source?: string | null;
 }
 const mapBooking = (r: BookingRow): RoomBooking => ({
   id: r.id, room: r.room, date: r.booking_date, start: hm(r.start_time), end: hm(r.end_time), title: r.title, pic: r.pic_name ?? "",
   department: r.department ?? "", attendees: r.attendees, notes: r.notes ?? "", seriesId: r.series_id, createdBy: r.created_by ?? "", createdAt: r.created_at,
-  receiptNo: r.receipt_no ?? "", shareToken: r.share_token ?? "", picEmail: r.pic_email ?? "",
+  receiptNo: r.receipt_no ?? "", shareToken: r.share_token ?? "", picEmail: r.pic_email ?? "", source: r.source === "publik" ? "publik" : "staff",
 });
 export async function getBookings(from: string, to: string): Promise<RoomBooking[]> {
   const { data, error } = await supabase.from("rcp_room_bookings").select("*").gte("booking_date", from).lte("booking_date", to).order("booking_date").order("start_time");
@@ -277,6 +277,29 @@ export async function bookRoom(i: BookingInput): Promise<{ created: number; skip
   }
   return { created: res.created, skipped: res.skipped, first, series };
 }
+/** Realtime: onChange (di-debounce) tiap ada booking baru / diubah / dihapus — termasuk dari form publik QR. Mengembalikan fungsi berhenti. */
+export function subscribeRoomBookings(onChange: () => void): () => void {
+  let t: ReturnType<typeof setTimeout> | null = null;
+  const ch = supabase.channel(`rcp-room-${Math.random().toString(36).slice(2)}`)
+    .on("postgres_changes", { event: "*", schema: "public", table: "rcp_room_bookings" }, () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(onChange, 300);
+    })
+    .subscribe();
+  return () => { if (t) clearTimeout(t); supabase.removeChannel(ch); };
+}
+
+/** Saklar form publik booking (SQL 17). */
+export async function getPublicBookingEnabled(): Promise<boolean | null> {
+  const { data, error } = await supabase.from("rcp_settings").select("public_booking").eq("id", 1).maybeSingle();
+  if (error) return null;   // kolom belum ada (SQL 17 belum dijalankan)
+  return (data as { public_booking?: boolean } | null)?.public_booking !== false;
+}
+export async function setPublicBookingEnabled(on: boolean): Promise<void> {
+  const { error } = await supabase.from("rcp_settings").update({ public_booking: on }).eq("id", 1);
+  if (error) throw new Error(L("Belum bisa mengubah — jalankan supabase/17_booking_induction_publik.sql di Supabase SQL Editor.", "Cannot change yet — run supabase/17_booking_induction_publik.sql in the Supabase SQL Editor."));
+}
+
 export async function getBookingSeries(seriesId: string): Promise<RoomBooking[]> {
   const { data, error } = await supabase.from("rcp_room_bookings").select("*").eq("series_id", seriesId).order("booking_date");
   if (error) throw friendly(error);

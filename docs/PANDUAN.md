@@ -21,6 +21,7 @@ Supabase/Vercel (bab terakhir). Riwayat perubahan ada di `git log`.
 | `supabase/14_indeks_klaim.sql` | Indeks tabel `claims` (tanggal periode, tanggal pengajuan, driver, plant) agar daftar klaim, rekap per driver, dan Beranda tetap cepat saat riwayat bertambah (mis. setelah impor data 2025) | **Jalankan sekali di Supabase SQL Editor** (bisa kapan saja, tidak mengubah data). Aman diulang |
 | `supabase/15_data_dokumen_kendaraan.sql` | Kolom **jenis (STNK), no. rangka, no. mesin, no. uji KIR** pada kendaraan + tabel **riwayat Surat Kuasa** (`surat_kuasa_log`) | **Jalankan sekali di Supabase SQL Editor** (bisa sebelum/sesudah deploy). Aman diulang |
 | `supabase/16_logbook_gate_mdc.sql` | **Logbook Gate MDC ⇄ FFI**: tabel `logbook_gate`, fungsi `logbook_submit` (satu-satunya jalan masuk dari form publik), hak akses Security / Admin GA CIK / Master, realtime | **Jalankan sekali di Supabase SQL Editor**, sesudah `02_peran_keamanan.sql`. Aman diulang |
+| `supabase/17_booking_induction_publik.sql` | **Form publik Booking Induction Room** (`/booking-room`): fungsi cek jam kosong, booking, dan batal tanpa login; kolom `source` & saklar `public_booking`; realtime tabel booking | **Jalankan sekali di Supabase SQL Editor CIKOPS**, sesudah `01_dasar.sql` (Receptionist). Aman diulang |
 | `supabase/13_hapus_data_karyawan.sql` | **Hapus data karyawan** dari Supabase (employees, atk_employees, Gift, Kunci Loker) dan ganti saran requestor TGA ke riwayat. Laporan/riwayat dipertahankan | **Backup dulu → deploy aplikasi terbaru → jalankan.** Penghapusan permanen; lihat bab "Data karyawan: input manual". Aman diulang |
 | `supabase/cek_audit_keamanan.sql` | Pemeriksaan keamanan, hanya membaca | Sebelum & sesudah `02_peran_keamanan.sql`, dan sesudah pindah akun |
 
@@ -650,6 +651,20 @@ Form publik **`/logbook`** (tanpa login, cocok dicetak sebagai QR di gate) untuk
 - **Keamanan:** pengunjung hanya bisa **menambah** lewat fungsi `logbook_submit` (validasi panjang & isi, pengaman dobel-klik/spam); tidak bisa membaca atau mengubah daftar.
 - **Foto header:** taruh foto pabrik sebagai `public/logbook-hero.jpg` (bebas ukuran, disarankan lebar ≥ 880 px) — otomatis tampil penuh. Bila belum ada, tampil ilustrasi pabrik.
 - Butuh `supabase/16_logbook_gate_mdc.sql`.
+
+---
+
+## Booking Induction Room lewat QR (Receptionist → Induction Room)
+
+Form publik **`/booking-room`** (tanpa login, cetak sebagai QR di depan ruangan atau bagikan linknya): siapa pun bisa **cek jam kosong**, memilih jam, mengisi data, lalu booking. Booking masuk ke tabel yang **sama** dengan booking dari Receptionist, jadi langsung tampil di grid **Induction Room**, **Kalender & Agenda**, dan punya **Bukti** bernomor `BK-…`.
+
+- **Alur pemesan:** pilih tanggal (14 hari ke depan atau tanggal lain, maks 60 hari) → ketuk jam mulai lalu jam terakhir → isi Keperluan, Nama PIC, Departemen/Perusahaan (wajib), No. HP, jumlah peserta, email, catatan (opsional) → **Booking**. Muncul nomor booking, link bukti, dan tombol **Batalkan booking ini** (hanya selama belum mulai).
+- **Jadwal terisi tampil tanpa nama/keperluan** (hanya jam "Terisi"). Halaman memperbarui jam terisi otomatis tiap 15 detik dan saat tab dibuka kembali; kalau jam yang dipilih keburu diambil orang lain, muncul pesan dan jadwal terbaru.
+- **Di layar staf (realtime):** booking baru muncul seketika di grid tanpa muat ulang, bertanda **📲** dengan garis oranye dan menyala sebentar. Staf tetap bisa mengubah / menghapus seperti booking biasa. No. HP pemesan ada di kolom Catatan.
+- **QR & saklar:** tombol **🔗 Link & QR form** di tab Induction Room (juga ada di Dashboard → Link & QR) — salin link, unduh PNG, cetak. Kotak centang **Terima booking dari form publik** menutup form seketika bila disalahgunakan; booking yang sudah masuk tetap ada.
+- **Aturan & pengaman (di database):** jam operasional & jadwal bentrok ditolak (sama seperti jalur staf), maks 8 jam per booking, maks 5 booking aktif per nama, maks 30 booking publik per 10 menit, tanggal lewat ditolak. Pengunjung tidak bisa membaca tabel; hanya 4 fungsi (`rcp_public_room_info/slots/book/cancel`).
+- **Tidak ada email otomatis** untuk booking dari form (pemesan memakai nomor/bukti di layar). Untuk mengubah jadwal, pemesan menghubungi Receptionist.
+- Butuh `supabase/17_booking_induction_publik.sql` (tanpa itu halaman menampilkan petunjuknya).
 
 ---
 
