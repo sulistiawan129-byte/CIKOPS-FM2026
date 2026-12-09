@@ -63,6 +63,8 @@ const nextConfig = {
   productionBrowserSourceMaps: false,
   // Jangan bocorkan versi framework lewat header X-Powered-By.
   poweredByHeader: false,
+  // unzipper (dependensi exceljs) me-require @aws-sdk/client-s3 secara opsional; kita tak memakai sumber S3 -> modul kosong.
+  turbopack: { resolveAlias: { "@aws-sdk/client-s3": "./src/lib/stubs/empty.js" } },
   async rewrites() {
     // Digital Asset Links untuk APK Android (lihat src/app/api/assetlinks/route.ts)
     return [{ source: "/.well-known/assetlinks.json", destination: "/api/assetlinks" }];
